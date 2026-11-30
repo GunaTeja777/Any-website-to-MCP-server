@@ -49,6 +49,14 @@ Launch the built-in interactive studio (`uv run har2mcp ui`) to visualize the 8-
 
 ---
 
+## ✅ MCP Listing Verification
+
+<div align="center">
+  <img src="docs/images/mcp_claim_listing.png" alt="MCP listing claim verification instructions" width="90%" />
+</div>
+
+---
+
 ## ⚡ 60-Second Quickstart
 
 ### 1. Installation
