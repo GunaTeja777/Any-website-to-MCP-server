@@ -12,6 +12,7 @@
 [![Code Style: Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![License: MIT](https://img.shields.io/badge/License-MIT-F59E0B.svg)](https://opensource.org/licenses/MIT)
 [![M8ven Score](https://m8ven.ai/badge/mcp/gunateja777-any-website-to-mcp-server-v37zc2?v=d6ed58f7ad04cf133e7cddb81f141a4e)](https://m8ven.ai/mcp/gunateja777-any-website-to-mcp-server-v37zc2?s=readme)
+[![M8ven Score](https://m8ven.ai/badge/mcp/gunateja777/any-website-to-mcp-server)](https://m8ven.ai/mcp/gunateja777/any-website-to-mcp-server?s=readme)
 
 <p>
   <a href="#-60-second-quickstart">Quickstart</a> •
