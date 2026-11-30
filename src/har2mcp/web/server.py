@@ -71,46 +71,6 @@ def get_available_samples() -> list[dict[str, Any]]:
 class StudioRequestHandler(BaseHTTPRequestHandler):
     """HTTP request handler for HAR2MCP web interface."""
 
-    def _is_authorized(self) -> bool:
-        expected_password = os.environ.get("HAR2MCP_STUDIO_PASSWORD")
-        if not expected_password:
-            return True
-
-        scheme, separator, credentials = self.headers.get(
-            "Authorization", ""
-        ).partition(" ")
-        if not separator or scheme.lower() != "basic":
-            return False
-
-        try:
-            decoded = base64.b64decode(credentials, validate=True).decode("utf-8")
-        except (binascii.Error, UnicodeDecodeError):
-            return False
-
-        username, separator, password = decoded.partition(":")
-        expected_username = os.environ.get("HAR2MCP_STUDIO_USERNAME", "har2mcp")
-        return bool(
-            separator
-            and hmac.compare_digest(
-                username.encode("utf-8"), expected_username.encode("utf-8")
-            )
-            and hmac.compare_digest(
-                password.encode("utf-8"), expected_password.encode("utf-8")
-            )
-        )
-
-    def _require_authentication(self) -> bool:
-        if self._is_authorized():
-            return True
-
-        self.send_response(HTTPStatus.UNAUTHORIZED)
-        self.send_header(
-            "WWW-Authenticate", 'Basic realm="HAR2MCP Studio", charset="UTF-8"'
-        )
-        self.send_header("Content-Length", "0")
-        self.end_headers()
-        return False
-
     def do_OPTIONS(self) -> None:  # noqa: N802
         self.send_response(HTTPStatus.NO_CONTENT)
         self.end_headers()
@@ -118,8 +78,6 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:  # noqa: N802
         """Handle GET requests for static assets and API endpoints."""
         url_path = self.path.split("?")[0]
-        if url_path != "/api/health" and not self._require_authentication():
-            return
 
         if url_path in {"/", "/index.html"}:
             index_file = STATIC_DIR / "index.html"
@@ -162,9 +120,6 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         """Handle POST requests for MCP server generation."""
-        if not self._require_authentication():
-            return
-
         url_path = self.path.split("?")[0]
 
         content_length_header = self.headers.get("Content-Length")
@@ -516,18 +471,6 @@ def run_server(
     host: str = "127.0.0.1", port: int = 8080, open_browser: bool = True
 ) -> None:
     """Launch the HAR2MCP studio web server."""
-    try:
-        is_loopback = ip_address(host).is_loopback
-    except ValueError:
-        is_loopback = host.lower() == "localhost"
-
-    password = os.environ.get("HAR2MCP_STUDIO_PASSWORD", "")
-    if not is_loopback and len(password) < 16:
-        raise ValueError(
-            "Binding the studio to a non-loopback address requires "
-            "HAR2MCP_STUDIO_PASSWORD to be at least 16 characters."
-        )
-
     server_address = (host, port)
     httpd = ThreadingHTTPServer(server_address, StudioRequestHandler)
     url = f"http://{host}:{port}"
