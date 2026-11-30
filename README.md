@@ -4,7 +4,6 @@
 
 ### *Turn any browser network recording (`.har`) into a production-ready, type-safe Model Context Protocol (MCP) server.*
 
-[![CI](https://github.com/username/har2mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/username/har2mcp/actions/workflows/ci.yml)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-3776AB.svg?logo=python&logoColor=white)](https://www.python.org/downloads/)
 [![FastMCP](https://img.shields.io/badge/MCP-FastMCP-8B5CF6.svg)](https://modelcontextprotocol.io/)
 [![Gemini 2.5 Flash](https://img.shields.io/badge/LLM-Gemini%202.5%20Flash-F43F5E.svg?logo=googlegemini&logoColor=white)](https://ai.google.dev/)
@@ -67,7 +66,7 @@ Requires **Python 3.11+** and [`uv`](https://github.com/astral-sh/uv):
 
 ```bash
 # Clone the repository
-git clone https://github.com/username/har2mcp.git
+git clone https://github.com/GunaTeja777/Any-website-to-MCP-server.git
 cd Any-website-to-MCP-server
 
 # Install all dependencies into virtual environment
