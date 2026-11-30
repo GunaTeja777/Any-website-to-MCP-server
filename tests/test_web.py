@@ -9,6 +9,8 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from urllib.request import urlopen
 
+import pytest
+
 from har2mcp.web.server import (
     MAX_REQUEST_BYTES,
     StudioRequestHandler,
