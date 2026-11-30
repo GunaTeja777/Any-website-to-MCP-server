@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import http.client
+import json
 import threading
 from collections.abc import Iterator
 from http.server import ThreadingHTTPServer
 from pathlib import Path
-from urllib.request import urlopen
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
 
 import pytest
 
@@ -75,3 +77,40 @@ def test_studio_rejects_oversized_requests(studio_url: str) -> None:
         assert response.status == 413
     finally:
         connection.close()
+
+
+def test_generate_returns_json_for_invalid_payload(studio_url: str) -> None:
+    """Keep API errors parseable by the browser client."""
+    request = Request(
+        f"{studio_url}/api/generate",
+        data=b"{",
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with pytest.raises(HTTPError) as error:
+        urlopen(request)
+
+    assert error.value.code == 400
+    response_body = error.value.read()
+    assert int(error.value.headers["Content-Length"]) == len(response_body)
+    assert json.loads(response_body) == {"error": "Invalid JSON payload"}
+
+
+def test_generate_returns_complete_pipeline_response(studio_url: str) -> None:
+    """Exercise the full generation endpoint without requiring an LLM key."""
+    payload = json.dumps({"sample_id": "synthetic_cloud", "use_llm": False}).encode(
+        "utf-8"
+    )
+    request = Request(
+        f"{studio_url}/api/generate",
+        data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+
+    with urlopen(request, timeout=60) as response:
+        result = json.load(response)
+
+    assert result["status"] == "success"
+    assert result["steps"]
+    assert result["verification"]["total_tools"] > 0

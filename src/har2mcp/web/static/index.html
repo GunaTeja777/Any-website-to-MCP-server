@@ -464,9 +464,21 @@
           body: json_stringify(payload),
         });
 
-        const data = await res.json();
-        if (data.error) {
-          alert("Pipeline failed: " + data.error);
+        const responseText = await res.text();
+        let data;
+        try {
+          data = JSON.parse(responseText);
+        } catch {
+          const responseDetail = responseText.trim().slice(0, 300);
+          throw new Error(
+            responseDetail
+              ? `Server returned HTTP ${res.status}: ${responseDetail}`
+              : `Server returned an empty response (HTTP ${res.status}). Check the server logs.`
+          );
+        }
+
+        if (!res.ok || data.error) {
+          alert(`Pipeline failed (HTTP ${res.status}): ${data.error || res.statusText}`);
           statusBadge.innerText = "Failed";
           return;
         }

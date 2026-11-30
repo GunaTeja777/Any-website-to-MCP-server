@@ -171,10 +171,12 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
         self.send_error(HTTPStatus.NOT_FOUND, "Endpoint not found")
 
     def _send_json_error(self, code: int, message: str) -> None:
+        body = json.dumps({"error": message}).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(json.dumps({"error": message}).encode("utf-8"))
+        self.wfile.write(body)
 
     def _handle_generate(self, data: dict[str, Any]) -> None:
         """Run the complete HAR2MCP pipeline on selected or uploaded HAR."""
@@ -452,7 +454,6 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(resp_bytes)))
-            self._send_cors_headers()
             self.end_headers()
             self.wfile.write(resp_bytes)
 
