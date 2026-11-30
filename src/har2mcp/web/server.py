@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import contextlib
+import hmac
 import json
 import logging
 import os
@@ -12,6 +15,7 @@ import time
 import webbrowser
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from ipaddress import ip_address
 from pathlib import Path
 from typing import Any
 
@@ -29,6 +33,7 @@ logger = logging.getLogger("har2mcp.web")
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+MAX_REQUEST_BYTES = 10 * 1024 * 1024
 
 
 def get_available_samples() -> list[dict[str, Any]]:
@@ -70,19 +75,55 @@ def get_available_samples() -> list[dict[str, Any]]:
 class StudioRequestHandler(BaseHTTPRequestHandler):
     """HTTP request handler for HAR2MCP web interface."""
 
-    def _send_cors_headers(self) -> None:
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
-        self.send_header("Access-Control-Allow-Headers", "Content-Type, Authorization")
+    def _is_authorized(self) -> bool:
+        expected_password = os.environ.get("HAR2MCP_STUDIO_PASSWORD")
+        if not expected_password:
+            return True
+
+        scheme, separator, credentials = self.headers.get(
+            "Authorization", ""
+        ).partition(" ")
+        if not separator or scheme.lower() != "basic":
+            return False
+
+        try:
+            decoded = base64.b64decode(credentials, validate=True).decode("utf-8")
+        except (binascii.Error, UnicodeDecodeError):
+            return False
+
+        username, separator, password = decoded.partition(":")
+        expected_username = os.environ.get("HAR2MCP_STUDIO_USERNAME", "har2mcp")
+        return bool(
+            separator
+            and hmac.compare_digest(
+                username.encode("utf-8"), expected_username.encode("utf-8")
+            )
+            and hmac.compare_digest(
+                password.encode("utf-8"), expected_password.encode("utf-8")
+            )
+        )
+
+    def _require_authentication(self) -> bool:
+        if self._is_authorized():
+            return True
+
+        self.send_response(HTTPStatus.UNAUTHORIZED)
+        self.send_header(
+            "WWW-Authenticate", 'Basic realm="HAR2MCP Studio", charset="UTF-8"'
+        )
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return False
 
     def do_OPTIONS(self) -> None:  # noqa: N802
         self.send_response(HTTPStatus.NO_CONTENT)
-        self._send_cors_headers()
         self.end_headers()
 
     def do_GET(self) -> None:  # noqa: N802
         """Handle GET requests for static assets and API endpoints."""
         url_path = self.path.split("?")[0]
+        if url_path != "/api/health" and not self._require_authentication():
+            return
 
         if url_path in {"/", "/index.html"}:
             index_file = STATIC_DIR / "index.html"
@@ -95,7 +136,6 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(content)))
-            self._send_cors_headers()
             self.end_headers()
             self.wfile.write(content)
             return
@@ -106,7 +146,6 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
-            self._send_cors_headers()
             self.end_headers()
             self.wfile.write(data)
             return
@@ -119,7 +158,6 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(data)))
-            self._send_cors_headers()
             self.end_headers()
             self.wfile.write(data)
             return
@@ -128,15 +166,51 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         """Handle POST requests for MCP server generation."""
+        if not self._require_authentication():
+            return
+
         url_path = self.path.split("?")[0]
 
-        content_length = int(self.headers.get("Content-Length", 0))
+        content_length_header = self.headers.get("Content-Length")
+        if content_length_header is None:
+            self._send_json_error(
+                HTTPStatus.LENGTH_REQUIRED, "Content-Length header is required."
+            )
+            return
+
+        try:
+            content_length = int(content_length_header)
+        except ValueError:
+            self._send_json_error(
+                HTTPStatus.BAD_REQUEST, "Invalid Content-Length header."
+            )
+            return
+
+        if content_length < 0:
+            self._send_json_error(
+                HTTPStatus.BAD_REQUEST, "Invalid Content-Length header."
+            )
+            return
+
+        if content_length > MAX_REQUEST_BYTES:
+            self._send_json_error(
+                HTTPStatus.REQUEST_ENTITY_TOO_LARGE,
+                f"Request exceeds the {MAX_REQUEST_BYTES // (1024 * 1024)} MiB limit.",
+            )
+            return
+
         post_body = self.rfile.read(content_length)
 
         try:
             req_data = json.loads(post_body.decode("utf-8")) if post_body else {}
         except json.JSONDecodeError:
             self._send_json_error(HTTPStatus.BAD_REQUEST, "Invalid JSON payload")
+            return
+
+        if not isinstance(req_data, dict):
+            self._send_json_error(
+                HTTPStatus.BAD_REQUEST, "JSON payload must be an object."
+            )
             return
 
         if url_path == "/api/generate":
@@ -148,7 +222,6 @@ class StudioRequestHandler(BaseHTTPRequestHandler):
     def _send_json_error(self, code: int, message: str) -> None:
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
-        self._send_cors_headers()
         self.end_headers()
         self.wfile.write(json.dumps({"error": message}).encode("utf-8"))
 
@@ -447,6 +520,18 @@ def run_server(
     host: str = "127.0.0.1", port: int = 8080, open_browser: bool = True
 ) -> None:
     """Launch the HAR2MCP studio web server."""
+    try:
+        is_loopback = ip_address(host).is_loopback
+    except ValueError:
+        is_loopback = host.lower() == "localhost"
+
+    password = os.environ.get("HAR2MCP_STUDIO_PASSWORD", "")
+    if not is_loopback and len(password) < 16:
+        raise ValueError(
+            "Binding the studio to a non-loopback address requires "
+            "HAR2MCP_STUDIO_PASSWORD to be at least 16 characters."
+        )
+
     server_address = (host, port)
     httpd = ThreadingHTTPServer(server_address, StudioRequestHandler)
     url = f"http://{host}:{port}"

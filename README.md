@@ -128,6 +128,33 @@ Add the generated server to your Claude Desktop configuration (`claude_desktop_c
 
 ---
 
+## ☁️ Deploy the Web Studio to Render
+
+The studio can be hosted as a small, password-protected demo. It accepts HAR uploads, so do not deploy it publicly without setting the password.
+
+1. Push this repository to GitHub and create a **Web Service** on [Render](https://render.com/) connected to it.
+2. Set the build command to:
+
+   ```bash
+   pip install uv && uv sync --no-dev
+   ```
+
+3. Set the start command to:
+
+   ```bash
+   uv run har2mcp ui --host 0.0.0.0 --port $PORT --no-browser
+   ```
+
+4. In Render's environment settings, add:
+   - `HAR2MCP_STUDIO_USERNAME` — a username for the shared studio login (defaults to `har2mcp`).
+   - `HAR2MCP_STUDIO_PASSWORD` — a unique password with at least 16 characters. Keep it private; do not commit it.
+   - `GEMINI_API_KEY` — optional; add it if you want Gemini-powered tool design.
+5. Set Render's health check path to `/api/health`, then deploy. Open the Render URL and enter the studio credentials when prompted.
+
+The studio limits requests to 10 MiB, disables cross-origin API access, and requires the password for every route except the health check. This setup is intended for a small, trusted audience—not an unrestricted public upload service. Do not upload HAR files unless you trust the deployed instance.
+
+---
+
 ## 🏗️ Architecture
 
 HAR2MCP follows a **Deterministic-First + LLM-for-Judgment** hybrid architecture: 100% deterministic code handles data parsing, secret redaction, URL clustering, and schema inference, while LLMs (**Gemini 2.5 Flash** or OpenAI) are used strictly where semantic judgment is required.
